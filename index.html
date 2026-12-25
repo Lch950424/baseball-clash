@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>熱血棒球對決 | Grand Slam Clash</title>
-  <meta name="description" content="網頁即時棒球比賽遊戲：完整攻守交替、多元球種、甜蜜點擊球物理、全景球場守備動畫與電視轉播計分系統。" />
+  <meta name="description" content="網頁即時棒球比賽遊戲：完整攻守交替、多元球種、甜蜜點擊球物理、全景球場守備動畫、視覺化模擬與電視輔助判決轉播系統。" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='46' fill='%23ffffff' stroke='%23d62828' stroke-width='6'/><path d='M25 22 Q45 50 25 78 M75 22 Q55 50 75 78' fill='none' stroke='%23d62828' stroke-width='5' stroke-dasharray='7 5'/></svg>" />
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -15,53 +15,62 @@
 
     <!-- 頂部電視轉播 HUD -->
     <header id="hud-top" class="hidden">
-      <!-- 左上轉播記分板 Scorebug -->
-      <div class="scorebug">
-        <div class="sb-teams">
-          <div class="sb-team" id="sb-away">
-            <span class="sb-badge" id="sb-away-badge">TW</span>
-            <span class="sb-name" id="sb-away-name">台灣猛虎</span>
-            <span class="sb-score" id="sb-away-score">0</span>
+      <!-- 左上轉播記分板 Scorebug + 轉播狀態列 -->
+      <div class="hud-left">
+        <div class="scorebug">
+          <div class="sb-teams">
+            <div class="sb-team" id="sb-away">
+              <span class="sb-accent" id="sb-away-accent"></span>
+              <span class="sb-badge" id="sb-away-badge">TW</span>
+              <span class="sb-name" id="sb-away-name">台灣猛虎</span>
+              <span class="sb-score" id="sb-away-score">0</span>
+            </div>
+            <div class="sb-team" id="sb-home">
+              <span class="sb-accent" id="sb-home-accent"></span>
+              <span class="sb-badge" id="sb-home-badge">JP</span>
+              <span class="sb-name" id="sb-home-name">東京雷霆</span>
+              <span class="sb-score" id="sb-home-score">0</span>
+            </div>
           </div>
-          <div class="sb-team" id="sb-home">
-            <span class="sb-badge" id="sb-home-badge">JP</span>
-            <span class="sb-name" id="sb-home-name">東京雷霆</span>
-            <span class="sb-score" id="sb-home-score">0</span>
+          <div class="sb-divider"></div>
+          <div class="sb-inning">
+            <span class="sb-half" id="sb-half">▲</span>
+            <span class="sb-inning-num" id="sb-inning-num">1</span>
+          </div>
+          <div class="sb-divider"></div>
+          <!-- 壘包菱形圖 -->
+          <div class="sb-bases" aria-label="壘包狀態">
+            <div class="base base-2" id="hud-base-2"></div>
+            <div class="base base-3" id="hud-base-3"></div>
+            <div class="base base-1" id="hud-base-1"></div>
+          </div>
+          <div class="sb-divider"></div>
+          <!-- B S O 燈號 -->
+          <div class="sb-bso">
+            <div class="bso-row">
+              <span class="bso-label b-color">B</span>
+              <span class="bso-dots" id="hud-balls">
+                <i></i><i></i><i></i>
+              </span>
+            </div>
+            <div class="bso-row">
+              <span class="bso-label s-color">S</span>
+              <span class="bso-dots" id="hud-strikes">
+                <i></i><i></i>
+              </span>
+            </div>
+            <div class="bso-row">
+              <span class="bso-label o-color">O</span>
+              <span class="bso-dots" id="hud-outs">
+                <i></i><i></i>
+              </span>
+            </div>
           </div>
         </div>
-        <div class="sb-divider"></div>
-        <div class="sb-inning">
-          <span class="sb-half" id="sb-half">▲</span>
-          <span class="sb-inning-num" id="sb-inning-num">1</span>
-        </div>
-        <div class="sb-divider"></div>
-        <!-- 壘包菱形圖 -->
-        <div class="sb-bases" aria-label="壘包狀態">
-          <div class="base base-2" id="hud-base-2"></div>
-          <div class="base base-3" id="hud-base-3"></div>
-          <div class="base base-1" id="hud-base-1"></div>
-        </div>
-        <div class="sb-divider"></div>
-        <!-- B S O 燈號 -->
-        <div class="sb-bso">
-          <div class="bso-row">
-            <span class="bso-label b-color">B</span>
-            <span class="bso-dots" id="hud-balls">
-              <i></i><i></i><i></i>
-            </span>
-          </div>
-          <div class="bso-row">
-            <span class="bso-label s-color">S</span>
-            <span class="bso-dots" id="hud-strikes">
-              <i></i><i></i>
-            </span>
-          </div>
-          <div class="bso-row">
-            <span class="bso-label o-color">O</span>
-            <span class="bso-dots" id="hud-outs">
-              <i></i><i></i>
-            </span>
-          </div>
+
+        <div class="hud-meta-strip">
+          <span class="broadcast-badge live" id="broadcast-status-badge"><i class="live-dot"></i><span>LIVE</span></span>
+          <span class="challenges-pill" id="hud-challenges">挑戰 2/2</span>
         </div>
       </div>
 
@@ -87,12 +96,13 @@
     <div id="matchup-card" class="matchup-card hidden">
       <div class="matchup-row">
         <span class="role-tag batter-tag">打者</span>
-        <span class="player-name" id="card-batter-name">#1 林志翔</span>
+        <span class="player-name" id="card-batter-name">#1 陳傑憲</span>
         <span class="player-stat" id="card-batter-stat">0-0</span>
       </div>
       <div class="matchup-row">
         <span class="role-tag pitcher-tag">投手</span>
-        <span class="player-name" id="card-pitcher-name">#18 佐藤健太</span>
+        <span class="player-name" id="card-pitcher-name">#18 山本由伸</span>
+        <span class="pitcher-count" id="card-pitcher-pitches">0球</span>
         <div class="stamina-wrap" title="投手體力">
           <div class="stamina-bar" id="card-pitcher-stamina"></div>
         </div>
@@ -134,8 +144,54 @@
       </div>
       <div class="pitch-actions">
         <button class="big-action-btn pitch-btn" id="btn-throw">投球 PITCH!</button>
-        <button class="secondary-btn" id="btn-sim-defense" title="快速模擬此半局防守">快轉防守 ⏭</button>
+        <button class="secondary-btn" id="btn-sim-defense" title="進入可視化快轉防守模擬">快轉防守 ⏭</button>
       </div>
+    </div>
+
+    <!-- 底部操作控制區：可視化模擬 / 全場 AI 觀賽 -->
+    <div id="sim-controls" class="bottom-panel sim-controls hidden">
+      <div class="sim-header">
+        <span class="sim-mode-label" id="sim-mode-label">快轉防守模擬</span>
+        <div class="sim-speed-group" role="group" aria-label="模擬倍速">
+          <button class="sim-speed-btn" data-sim-speed="1">1x</button>
+          <button class="sim-speed-btn active" data-sim-speed="2">2x</button>
+          <button class="sim-speed-btn" data-sim-speed="4">4x</button>
+        </div>
+        <button class="secondary-btn sim-pause-btn" id="btn-sim-pause">⏸ 暫停</button>
+      </div>
+      <div class="sim-actions">
+        <button class="secondary-btn sim-half-btn" id="btn-sim-finish-half">立即完成該半局 ⏭</button>
+        <button class="big-action-btn sim-game-btn hidden" id="btn-sim-finish-game">直接結算全場 ⏩</button>
+      </div>
+    </div>
+
+    <!-- 電視輔助判決：提出挑戰互動彈窗 -->
+    <section id="challenge-prompt" class="challenge-prompt hidden" aria-live="polite">
+      <div class="cp-header">
+        <span class="cp-tag">CLOSE CALL・爭議判決</span>
+        <span class="cp-quota" id="challenge-quota-info">剩餘挑戰 2/2</span>
+      </div>
+      <div class="cp-body">
+        <div class="cp-type" id="challenge-call-type">接近壘包判決</div>
+        <div class="cp-detail" id="challenge-call-detail">原判：出局 OUT — 是否提出電視輔助判決？</div>
+      </div>
+      <div class="cp-actions">
+        <button class="big-action-btn cp-yes-btn" id="btn-challenge-yes">📺 提出挑戰</button>
+        <button class="secondary-btn cp-no-btn" id="btn-challenge-no">✓ 接受判決</button>
+      </div>
+      <div class="cp-hint"><kbd>C</kbd> 提出挑戰 • <kbd>Enter</kbd> / <kbd>Space</kbd> 接受判決</div>
+    </section>
+
+    <!-- 電視輔助判決：重播覆核轉播 HUD -->
+    <div id="challenge-review-hud" class="challenge-review-hud hidden" aria-live="assertive">
+      <div class="review-topbar">
+        <span class="review-title">OFFICIAL REVIEW | 電視輔助判決</span>
+        <span class="review-focus-label" id="review-focus-label">K-ZONE 好球帶覆核</span>
+      </div>
+      <div class="review-progress-track">
+        <div class="review-progress-fill" id="review-progress-fill"></div>
+      </div>
+      <div class="review-verdict-stamp hidden" id="review-verdict-stamp">維持原判 CALL STANDS</div>
     </div>
 
     <!-- 擊球數據浮窗 (Statcast 風格) -->
@@ -148,28 +204,39 @@
 
     <!-- 中央大字播報橫幅 -->
     <div id="call-banner" class="call-banner hidden">
-      <div class="banner-main" id="banner-main">HOME RUN!</div>
-      <div class="banner-sub" id="banner-sub">左外野超大號兩分砲・132m</div>
+      <div class="banner-mirror">
+        <div class="banner-main" id="banner-main">HOME RUN!</div>
+        <div class="banner-sub" id="banner-sub">左外野超大號兩分砲・132m</div>
+      </div>
     </div>
 
     <!-- 主選單覆蓋層 -->
     <section id="screen-menu" class="overlay-screen">
       <div class="menu-card">
         <div class="menu-hero">
-          <div class="hero-badge">⚾ ARCADE PRO BASEBALL</div>
+          <div class="hero-badge">⚾ TV BROADCAST EDITION</div>
           <h1>熱血棒球對決</h1>
-          <p class="hero-subtitle">GRAND SLAM CLASH — 完整攻守・實時球路・全景守備</p>
+          <p class="hero-subtitle">GRAND SLAM CLASH — 電視轉播・視覺模擬・輔助判決挑戰</p>
         </div>
 
         <div class="setup-grid">
           <div class="setup-group">
-            <label>選擇我方球隊</label>
+            <label>選擇客隊（先攻）</label>
             <div class="option-pills" id="opt-player-team"></div>
           </div>
 
           <div class="setup-group">
-            <label>選擇對手球隊</label>
+            <label>選擇主隊（後攻）</label>
             <div class="option-pills" id="opt-ai-team"></div>
+          </div>
+
+          <div class="setup-group setup-group-wide">
+            <label>遊玩模式</label>
+            <div class="option-pills" id="opt-play-mode">
+              <button class="pill active" data-play-mode="manual" data-val="manual">🎮 手控對戰</button>
+              <button class="pill" data-play-mode="spectator" data-val="spectator">📺 全場 AI 觀賽模擬</button>
+            </div>
+            <div class="mode-note hidden" id="play-mode-note">AI 觀賽模式：全程自動攻守與電視輔助判決，不寫入個人生涯戰績</div>
           </div>
 
           <div class="setup-group">
@@ -203,8 +270,9 @@
         </div>
 
         <div class="howto-box">
-          <div><strong>打擊</strong>：移動滑鼠（或 WASD / 方向鍵）瞄準進壘點，抓準時機按 <kbd>空白鍵</kbd> 或點擊滑鼠左鍵揮棒；右鍵或 <kbd>Shift</kbd> 切換強振。</div>
-          <div><strong>投球</strong>：選擇球種（1~5）→ 點擊好球帶設定位置 → 按 <kbd>空白鍵</kbd> 啟動並停在金色完美區投出魔球！</div>
+          <div><strong>打擊</strong>：移動滑鼠（或 WASD / 方向鍵）瞄準進壘點，按 <kbd>空白鍵</kbd> 或左鍵揮棒；右鍵或 <kbd>Shift</kbd> 切換強振。</div>
+          <div><strong>投球</strong>：選擇球種（1~5）→ 點擊好球帶 → <kbd>空白鍵</kbd> 定格出手；可隨時「快轉防守」觀看 AI 視覺模擬。</div>
+          <div><strong>挑戰</strong>：遇接近判決時可按 <kbd>C</kbd> 提出電視輔助判決（挑戰成功保留次數，失敗扣 1 次）。</div>
         </div>
       </div>
     </section>

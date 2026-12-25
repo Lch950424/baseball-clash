@@ -179,3 +179,9 @@ export const DEFAULT_FIELDERS = [
   { pos: 'CF', x: 0.0,  y: 86.0, speed: 8.6 },
   { pos: 'RF', x: 46.0, y: 74.0, speed: 8.2 }
 ];
+
+// 模擬倍速選項與電視輔助判決常數
+export const SIM_SPEEDS = [1, 2, 4];
+export const CHALLENGE_QUOTA = 2;
+export const CHALLENGE_REVIEW_DURATION = 3.2;
+export const CHALLENGE_VERDICT_TIME = 2.3;

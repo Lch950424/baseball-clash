@@ -6,14 +6,27 @@ class SoundEngine {
     this.muted = false;
   }
 
+  get enabled() {
+    return !this.muted;
+  }
+
+  set enabled(val) {
+    this.muted = !val;
+  }
+
   ensureContext() {
-    if (this.muted) return null;
+    if (this.muted || !this.enabled) return null;
+    if (typeof window === 'undefined') return null;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return null;
-      this.ctx = new AudioCtx();
+      try {
+        this.ctx = new AudioCtx();
+      } catch (_) {
+        return null;
+      }
     }
-    if (this.ctx.state === 'suspended') {
+    if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
     return this.ctx;
@@ -265,6 +278,209 @@ class SoundEngine {
       osc.connect(g).connect(ctx.destination);
       osc.start(now + i * 0.08);
       osc.stop(now + i * 0.08 + 0.22);
+    });
+  }
+
+  // 觀眾可惜／危機嘆息聲
+  playCrowdGroan(duration = 0.85, volume = 0.14) {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const len = Math.floor(ctx.sampleRate * duration);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+
+    let last = 0;
+    for (let i = 0; i < len; i++) {
+      const white = Math.random() * 2 - 1;
+      last = (last + 0.04 * white) / 1.04;
+      data[i] = last * 3.5;
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(420, now);
+    bp.frequency.exponentialRampToValueAtTime(190, now + duration);
+    bp.Q.value = 1.4;
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(volume, now + 0.12);
+    g.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    src.connect(bp).connect(g).connect(ctx.destination);
+    src.start(now);
+  }
+
+  // 守備員手套接殺聲
+  playFielderCatch() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(260, now);
+    osc.frequency.exponentialRampToValueAtTime(72, now + 0.085);
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.32, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+
+    osc.connect(g).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.1);
+  }
+
+  // 守備傳球破風聲
+  playThrowWhoosh() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const dur = 0.16;
+    const len = Math.floor(ctx.sampleRate * dur);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.sin((i / len) * Math.PI);
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(520, now);
+    bp.frequency.exponentialRampToValueAtTime(1650, now + dur * 0.7);
+    bp.Q.value = 1.8;
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.18, now + dur * 0.35);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+    src.connect(bp).connect(g).connect(ctx.destination);
+    src.start(now);
+  }
+
+  // 撲壘／滑壘紅土摩擦聲
+  playBaseSlide() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const dur = 0.28;
+    const len = Math.floor(ctx.sampleRate * dur);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      const env = Math.pow(1 - i / len, 0.7);
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'bandpass';
+    hp.frequency.setValueAtTime(1100, now);
+    hp.frequency.exponentialRampToValueAtTime(420, now + dur);
+    hp.Q.value = 0.9;
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.22, now + 0.04);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+    src.connect(hp).connect(g).connect(ctx.destination);
+    src.start(now);
+  }
+
+  // 電視輔助判決重播轉場音效
+  playReplaySting() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const freqs = [392, 523.25, 783.99];
+    freqs.forEach((f, idx) => {
+      const t = now + idx * 0.055;
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, t);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.04, t + 0.16);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.14, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.26);
+    });
+  }
+
+  // 電視輔助判決最終裁決音效（改判激昂和弦 / 維持原判低沉確認音）
+  playVerdictCall(overturned = false) {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const notes = overturned
+      ? [
+          { f: 523.25, t: 0.0, d: 0.14, type: 'triangle' },
+          { f: 659.25, t: 0.09, d: 0.14, type: 'triangle' },
+          { f: 783.99, t: 0.18, d: 0.16, type: 'triangle' },
+          { f: 1046.5, t: 0.27, d: 0.42, type: 'sawtooth' }
+        ]
+      : [
+          { f: 392.0, t: 0.0, d: 0.14, type: 'triangle' },
+          { f: 293.66, t: 0.13, d: 0.30, type: 'triangle' }
+        ];
+
+    notes.forEach((n) => {
+      const osc = ctx.createOscillator();
+      osc.type = n.type;
+      osc.frequency.setValueAtTime(n.f, now + n.t);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = overturned ? 2600 : 1400;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, now + n.t);
+      g.gain.linearRampToValueAtTime(0.16, now + n.t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, now + n.t + n.d);
+      osc.connect(filter).connect(g).connect(ctx.destination);
+      osc.start(now + n.t);
+      osc.stop(now + n.t + n.d + 0.02);
+    });
+  }
+
+  // 換局球場管風琴短句
+  playInningOrgan() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const notes = [
+      { f: 523.25, t: 0.0, d: 0.11 },
+      { f: 587.33, t: 0.11, d: 0.11 },
+      { f: 659.25, t: 0.22, d: 0.11 },
+      { f: 783.99, t: 0.34, d: 0.16 },
+      { f: 659.25, t: 0.52, d: 0.11 },
+      { f: 783.99, t: 0.65, d: 0.28 }
+    ];
+    notes.forEach((n) => {
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(n.f, now + n.t);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 1800;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, now + n.t);
+      g.gain.linearRampToValueAtTime(0.1, now + n.t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, now + n.t + n.d);
+      osc.connect(filter).connect(g).connect(ctx.destination);
+      osc.start(now + n.t);
+      osc.stop(now + n.t + n.d + 0.02);
     });
   }
 }
