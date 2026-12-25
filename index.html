@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>熱血棒球對決 | Grand Slam Clash</title>
+  <meta name="description" content="網頁即時棒球比賽遊戲：完整攻守交替、多元球種、甜蜜點擊球物理、全景球場守備動畫與電視轉播計分系統。" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='46' fill='%23ffffff' stroke='%23d62828' stroke-width='6'/><path d='M25 22 Q45 50 25 78 M75 22 Q55 50 75 78' fill='none' stroke='%23d62828' stroke-width='5' stroke-dasharray='7 5'/></svg>" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- 主遊戲畫布 -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- 頂部電視轉播 HUD -->
+    <header id="hud-top" class="hidden">
+      <!-- 左上轉播記分板 Scorebug -->
+      <div class="scorebug">
+        <div class="sb-teams">
+          <div class="sb-team" id="sb-away">
+            <span class="sb-badge" id="sb-away-badge">TW</span>
+            <span class="sb-name" id="sb-away-name">台灣猛虎</span>
+            <span class="sb-score" id="sb-away-score">0</span>
+          </div>
+          <div class="sb-team" id="sb-home">
+            <span class="sb-badge" id="sb-home-badge">JP</span>
+            <span class="sb-name" id="sb-home-name">東京雷霆</span>
+            <span class="sb-score" id="sb-home-score">0</span>
+          </div>
+        </div>
+        <div class="sb-divider"></div>
+        <div class="sb-inning">
+          <span class="sb-half" id="sb-half">▲</span>
+          <span class="sb-inning-num" id="sb-inning-num">1</span>
+        </div>
+        <div class="sb-divider"></div>
+        <!-- 壘包菱形圖 -->
+        <div class="sb-bases" aria-label="壘包狀態">
+          <div class="base base-2" id="hud-base-2"></div>
+          <div class="base base-3" id="hud-base-3"></div>
+          <div class="base base-1" id="hud-base-1"></div>
+        </div>
+        <div class="sb-divider"></div>
+        <!-- B S O 燈號 -->
+        <div class="sb-bso">
+          <div class="bso-row">
+            <span class="bso-label b-color">B</span>
+            <span class="bso-dots" id="hud-balls">
+              <i></i><i></i><i></i>
+            </span>
+          </div>
+          <div class="bso-row">
+            <span class="bso-label s-color">S</span>
+            <span class="bso-dots" id="hud-strikes">
+              <i></i><i></i>
+            </span>
+          </div>
+          <div class="bso-row">
+            <span class="bso-label o-color">O</span>
+            <span class="bso-dots" id="hud-outs">
+              <i></i><i></i>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 中間即時球況資訊條 -->
+      <div class="ticker-bar" id="ticker-bar">
+        <span class="phase-pill" id="phase-pill">我方進攻</span>
+        <span class="ticker-text" id="ticker-text">準備迎接第一球！</span>
+      </div>
+
+      <!-- 右上球速雷達與工具列 -->
+      <div class="hud-right">
+        <div class="radar-box" id="radar-box">
+          <div class="radar-speed"><span id="radar-kmh">---</span> <small>km/h</small></div>
+          <div class="radar-pitch" id="radar-pitch">等待投球</div>
+        </div>
+        <button class="icon-btn" id="btn-boxscore" title="逐局記分板">📊</button>
+        <button class="icon-btn" id="btn-sound" title="音效開關">🔊</button>
+        <button class="icon-btn" id="btn-menu" title="暫停 / 返回主選單">⚙️</button>
+      </div>
+    </header>
+
+    <!-- 打者 / 投手狀態條 (左下) -->
+    <div id="matchup-card" class="matchup-card hidden">
+      <div class="matchup-row">
+        <span class="role-tag batter-tag">打者</span>
+        <span class="player-name" id="card-batter-name">#1 林志翔</span>
+        <span class="player-stat" id="card-batter-stat">0-0</span>
+      </div>
+      <div class="matchup-row">
+        <span class="role-tag pitcher-tag">投手</span>
+        <span class="player-name" id="card-pitcher-name">#18 佐藤健太</span>
+        <div class="stamina-wrap" title="投手體力">
+          <div class="stamina-bar" id="card-pitcher-stamina"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 底部操作控制區：打擊模式 -->
+    <div id="batting-controls" class="bottom-panel hidden">
+      <div class="swing-mode-toggle">
+        <button class="mode-btn active" id="btn-contact" data-mode="contact">
+          <span class="key-hint">Z / 左鍵</span>
+          <strong>巧打 Contact</strong>
+          <small>打擊面大・易敲安打</small>
+        </button>
+        <button class="mode-btn power" id="btn-power" data-mode="power">
+          <span class="key-hint">X / 右鍵</span>
+          <strong>強振 Power</strong>
+          <small>高初速・衝擊全壘打</small>
+        </button>
+      </div>
+      <button class="big-action-btn" id="btn-swing-touch">揮棒 SWING!</button>
+      <div class="control-tip" id="batting-tip">
+        滑鼠 / 方向鍵移動準星 • 空白鍵或點擊揮棒 • <kbd>Shift</kbd> 切換強振
+      </div>
+    </div>
+
+    <!-- 底部操作控制區：投球模式 -->
+    <div id="pitching-controls" class="bottom-panel hidden">
+      <div class="pitch-selector" id="pitch-selector">
+        <!-- 由 JS 動態填入球種按鈕 -->
+      </div>
+      <div class="pitch-meter-wrap" id="pitch-meter-wrap">
+        <div class="pitch-meter-label" id="pitch-meter-label">點擊好球帶選定進壘點，再按空白鍵 / 按鈕出手</div>
+        <div class="pitch-meter-track">
+          <div class="pitch-zone-good"></div>
+          <div class="pitch-zone-perfect"></div>
+          <div class="pitch-cursor" id="pitch-cursor"></div>
+        </div>
+      </div>
+      <div class="pitch-actions">
+        <button class="big-action-btn pitch-btn" id="btn-throw">投球 PITCH!</button>
+        <button class="secondary-btn" id="btn-sim-defense" title="快速模擬此半局防守">快轉防守 ⏭</button>
+      </div>
+    </div>
+
+    <!-- 擊球數據浮窗 (Statcast 風格) -->
+    <div id="statcast-badge" class="statcast-badge hidden">
+      <div class="sc-item"><span>擊球初速</span><strong id="sc-ev">162 km/h</strong></div>
+      <div class="sc-item"><span>仰角</span><strong id="sc-la">28°</strong></div>
+      <div class="sc-item"><span>預估距離</span><strong id="sc-dist">128 m</strong></div>
+      <div class="sc-item"><span>擊球評價</span><strong id="sc-grade" class="grade-perfect">PERFECT</strong></div>
+    </div>
+
+    <!-- 中央大字播報橫幅 -->
+    <div id="call-banner" class="call-banner hidden">
+      <div class="banner-main" id="banner-main">HOME RUN!</div>
+      <div class="banner-sub" id="banner-sub">左外野超大號兩分砲・132m</div>
+    </div>
+
+    <!-- 主選單覆蓋層 -->
+    <section id="screen-menu" class="overlay-screen">
+      <div class="menu-card">
+        <div class="menu-hero">
+          <div class="hero-badge">⚾ ARCADE PRO BASEBALL</div>
+          <h1>熱血棒球對決</h1>
+          <p class="hero-subtitle">GRAND SLAM CLASH — 完整攻守・實時球路・全景守備</p>
+        </div>
+
+        <div class="setup-grid">
+          <div class="setup-group">
+            <label>選擇我方球隊</label>
+            <div class="option-pills" id="opt-player-team"></div>
+          </div>
+
+          <div class="setup-group">
+            <label>選擇對手球隊</label>
+            <div class="option-pills" id="opt-ai-team"></div>
+          </div>
+
+          <div class="setup-group">
+            <label>比賽賽制</label>
+            <div class="option-pills" id="opt-innings">
+              <button class="pill active" data-val="3">3 局快速賽</button>
+              <button class="pill" data-val="5">5 局標準賽</button>
+              <button class="pill" data-val="9">9 局正規賽</button>
+              <button class="pill" data-val="hr">全壘打大賽 (10球)</button>
+            </div>
+          </div>
+
+          <div class="setup-group">
+            <label>對手難度</label>
+            <div class="option-pills" id="opt-difficulty">
+              <button class="pill" data-val="rookie">新手 Rookie</button>
+              <button class="pill active" data-val="pro">職業 Pro</button>
+              <button class="pill" data-val="legend">傳奇 Legend</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="career-strip" id="career-strip">
+          <span>生涯戰績：<strong id="career-wl">0勝 0敗</strong></span>
+          <span>生涯全壘打：<strong id="career-hr">0</strong></span>
+          <span>最遠全壘打：<strong id="career-maxdist">0 m</strong></span>
+        </div>
+
+        <div class="menu-actions">
+          <button class="btn-start" id="btn-start-game">⚾ 開球比賽 PLAY BALL!</button>
+        </div>
+
+        <div class="howto-box">
+          <div><strong>打擊</strong>：移動滑鼠（或 WASD / 方向鍵）瞄準進壘點，抓準時機按 <kbd>空白鍵</kbd> 或點擊滑鼠左鍵揮棒；右鍵或 <kbd>Shift</kbd> 切換強振。</div>
+          <div><strong>投球</strong>：選擇球種（1~5）→ 點擊好球帶設定位置 → 按 <kbd>空白鍵</kbd> 啟動並停在金色完美區投出魔球！</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 逐局計分板 / 暫停視窗 -->
+    <section id="screen-modal" class="overlay-screen hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 id="modal-title">比賽記分板</h2>
+          <button class="close-btn" id="btn-close-modal">✕</button>
+        </div>
+        <div class="linescore-wrap">
+          <table class="linescore-table" id="linescore-table"></table>
+        </div>
+        <div class="stats-grid" id="modal-stats"></div>
+        <div class="modal-actions" id="modal-actions">
+          <button class="btn-primary" id="btn-resume">繼續比賽</button>
+          <button class="btn-danger" id="btn-quit">回到主選單</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
