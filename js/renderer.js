@@ -1331,84 +1331,215 @@ export class StadiumRenderer {
       ctx.restore();
     });
 
-    // 10. 繪製 9 位守備員（含奔跑擺臂、撲接動作與球入套閃光）
+    // 10. 繪製追球路徑提示與 9 位立體人形守備員（清楚可見追球、伸手套接捕與回傳動作）
     const defTeam = (s.isHRDerby || half === 'top') ? homeTeam : awayTeam;
+    if (b && !b.isFoul && !b.caughtOrLanded && b.chaserIdx !== undefined && fielders[b.chaserIdx]) {
+      const cf = fielders[b.chaserIdx];
+      const fp = toScreen(cf.x ?? 0, cf.y ?? 0);
+      const lp = toScreen(b.landX ?? 0, b.landY ?? 0);
+      ctx.save();
+      ctx.strokeStyle = b.isFlyBall ? 'rgba(56, 189, 248, 0.72)' : 'rgba(250, 204, 21, 0.65)';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.moveTo(fp.x, fp.y);
+      ctx.lineTo(lp.x, lp.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     fielders.forEach((f, idx) => {
       const p = toScreen(f.x ?? 0, f.y ?? 0);
       const isChaser = b && idx === b.chaserIdx && !b.isFoul;
       const distToTarget = isChaser ? Math.hypot((f.targetX ?? f.x) - f.x, (f.targetY ?? f.y) - f.y) : 0;
-      const isRunning = isChaser && distToTarget > 0.6 && !b.caughtOrLanded;
-      const isDiving = isChaser && b.caughtOrLanded && (b.outcome === 'flyout' || b.outcome === 'single' || b.outcome === 'double') && b.elapsed - b.hangTime < 0.45 && distToTarget > 1.6;
-      const stride = isRunning ? Math.sin((f.animPhase ?? this.time * 14)) : 0;
+      const isRunning = isChaser && distToTarget > 0.45 && f.action !== 'caught' && f.action !== 'throwing';
+      const isReaching = isChaser && b.isFlyBall && ((!b.caughtOrLanded && b.elapsed > b.hangTime * 0.62) || f.action === 'caught');
+      const isDiving = isChaser && b.caughtOrLanded && (b.outcome === 'single' || b.outcome === 'double' || b.outcome === 'triple') && b.elapsed - b.hangTime < 0.35 && distToTarget > 1.8;
+      const stride = isRunning ? Math.sin((f.animPhase ?? this.time * 16)) : 0;
+      const pf = isChaser ? 1.28 : 1.0;
 
       ctx.save();
       ctx.translate(p.x, p.y);
 
-      // 陰影
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      ctx.beginPath();
-      ctx.ellipse(0, 4, isDiving ? 10 : 6.5, 3, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // 奔跑雙腿與擺臂
-      if (isRunning) {
-        ctx.strokeStyle = defTeam.jersey ?? '#f8fafc';
+      // 主守備員腳下追蹤光環（讓玩家一眼鎖定正在追球接捕的野手）
+      if (isChaser) {
+        const pulse = 1 + Math.sin(this.time * 10) * 0.14;
+        ctx.strokeStyle = f.action === 'caught' ? '#fde047' : '#38bdf8';
         ctx.lineWidth = 2.4;
+        ctx.globalAlpha = 0.85;
         ctx.beginPath();
-        ctx.moveTo(-2, 0); ctx.lineTo(-3 - stride * 3, 5);
-        ctx.moveTo(2, 0); ctx.lineTo(3 + stride * 3, 5);
+        ctx.ellipse(0, 5, 14 * pulse, 6.5 * pulse, 0, 0, Math.PI * 2);
         ctx.stroke();
-
-        ctx.strokeStyle = defTeam.primary ?? '#0f172a';
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.moveTo(-5, -2); ctx.lineTo(-7 + stride * 3, -5);
-        ctx.moveTo(5, -2); ctx.lineTo(7 - stride * 3, -5);
-        ctx.stroke();
-      } else if (isDiving) {
-        ctx.rotate(0.45);
+        ctx.globalAlpha = 1;
       }
 
-      // 身體與球帽
+      ctx.save();
+      ctx.scale(pf, pf);
+
+      // 地面陰影
+      ctx.fillStyle = 'rgba(0,0,0,0.4)';
+      ctx.beginPath();
+      ctx.ellipse(0, 6, isDiving ? 11 : 7.5, 3.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (isDiving) {
+        ctx.rotate(0.5);
+      }
+
+      // 雙腿（白球褲 + 隊色球襪）
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = defTeam.jersey ?? '#f8fafc';
+      ctx.lineWidth = 3.1;
+      ctx.beginPath();
+      ctx.moveTo(-2.5, -2); ctx.lineTo(-3.5 - stride * 4.2, 5.5);
+      ctx.moveTo(2.5, -2); ctx.lineTo(3.5 + stride * 4.2, 5.5);
+      ctx.stroke();
+
+      ctx.strokeStyle = defTeam.primary ?? '#0f172a';
+      ctx.lineWidth = 3.1;
+      ctx.beginPath();
+      ctx.moveTo(-3.2 - stride * 3.0, 2.5); ctx.lineTo(-3.5 - stride * 4.2, 5.5);
+      ctx.moveTo(3.2 + stride * 3.0, 2.5); ctx.lineTo(3.5 + stride * 4.2, 5.5);
+      ctx.stroke();
+
+      // 軀幹球衣
       ctx.fillStyle = defTeam.primary ?? '#0f172a';
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.arc(0, -2, 6.5, 0, Math.PI * 2);
+      ctx.roundRect(-5.8, -12, 11.6, 11, 3.5);
       ctx.fill();
       ctx.stroke();
 
-      // 接球入套閃光提示
+      // 球衣胸線
+      ctx.fillStyle = defTeam.secondary ?? '#ef4444';
+      ctx.fillRect(-5.2, -7.5, 10.4, 2.2);
+
+      // 右手（奔跑擺臂或傳球揮臂）
+      ctx.strokeStyle = defTeam.jersey ?? '#f8fafc';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      if (f.action === 'throwing') {
+        ctx.moveTo(5.2, -9.5); ctx.lineTo(11, -15);
+      } else {
+        ctx.moveTo(5.2, -9.5); ctx.lineTo(7.8 - stride * 3.2, -4.5 + stride * 2.4);
+      }
+      ctx.stroke();
+
+      // 左手＋皮革手套（高飛球逼近或接殺時高舉手套！）
+      const gloveX = isReaching ? -8.5 : -8.2 + stride * 2.5;
+      const gloveY = isReaching ? -19.5 : -5.5 - stride * 2.2;
+      ctx.strokeStyle = defTeam.jersey ?? '#f8fafc';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(-5.2, -9.5);
+      ctx.lineTo(gloveX, gloveY);
+      ctx.stroke();
+
+      // 棕色棒球手套
+      ctx.fillStyle = '#92400e';
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.arc(gloveX, gloveY, isReaching ? 4.3 : 3.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 若已成功接殺，手套中清楚繪出白色棒球！
+      if (f.hasBall) {
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(gloveX, gloveY, 2.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 頭部與球帽
+      ctx.fillStyle = '#fed7aa';
+      ctx.beginPath();
+      ctx.arc(0, -15.5, 4.3, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = defTeam.primary ?? '#0f172a';
+      ctx.beginPath();
+      ctx.arc(0, -16.8, 4.6, Math.PI, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(-4.6, -17.2, 9.6, 2);
+
+      ctx.restore();
+
+      // 接球入套黃金爆發光環
       if (isChaser && b.caughtOrLanded && (b.outcome === 'flyout' || b.outcome === 'groundout' || b.outcome === 'double_play')) {
         const dtSinceCatch = b.elapsed - b.hangTime;
-        if (dtSinceCatch >= 0 && dtSinceCatch < 0.45) {
-          const alpha = 1 - dtSinceCatch / 0.45;
+        if (dtSinceCatch >= 0 && dtSinceCatch < 0.55) {
+          const alpha = 1 - dtSinceCatch / 0.55;
           ctx.strokeStyle = `rgba(253, 224, 71, ${alpha})`;
-          ctx.lineWidth = 2.4;
+          ctx.lineWidth = 2.8;
           ctx.beginPath();
-          ctx.arc(0, -4, 9 + dtSinceCatch * 24, 0, Math.PI * 2);
+          ctx.arc(0, -14, 10 + dtSinceCatch * 30, 0, Math.PI * 2);
           ctx.stroke();
         }
       }
 
-      ctx.fillStyle = '#e2e8f0';
-      ctx.font = 'bold 9.5px sans-serif';
+      // 守位文字
+      ctx.fillStyle = isChaser ? '#fde047' : '#e2e8f0';
+      ctx.font = isChaser ? 'bold 10.5px sans-serif' : 'bold 9.5px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(f.pos ?? '', 0, 15);
+      ctx.fillText(f.pos ?? '', 0, 17);
+
+      // 主追球守備員頭頂動態狀態徽章
+      if (isChaser) {
+        let tagText = '';
+        let tagBg = 'rgba(14, 116, 144, 0.92)';
+        if (f.action === 'caught') {
+          tagText = `🧤 ${f.pos} 接殺出局!`;
+          tagBg = 'rgba(220, 38, 38, 0.94)';
+        } else if (f.action === 'throwing') {
+          tagText = `${f.pos} 回傳內野!`;
+          tagBg = 'rgba(217, 119, 6, 0.94)';
+        } else if (f.action === 'chasing_bounce') {
+          tagText = `${f.pos} 未接到・追撿!`;
+          tagBg = 'rgba(180, 83, 9, 0.92)';
+        } else if (!b.caughtOrLanded) {
+          tagText = b.isFlyBall ? `${f.pos} 追球接捕中` : `${f.pos} 攔截滾地球`;
+          tagBg = 'rgba(2, 132, 199, 0.92)';
+        }
+        if (tagText) {
+          this.drawFieldPill(ctx, 0, -34, tagText, tagBg, '#ffffff');
+        }
+      }
+
       ctx.restore();
     });
 
-    // 11. 繪製奔跑中的跑壘員（含擺臂跨步與滑壘塵土）
+    // 11. 繪製人形跑壘員（高飛球待命觀察／落地確認衝刺／接殺回壘與滑壘塵土）
     const offTeam = (s.isHRDerby || half === 'top') ? awayTeam : homeTeam;
     runners.forEach(r => {
       const pos = this.interpolateRunnerPos(r.progress ?? 0);
       const p = toScreen(pos.x, pos.y);
-      const moving = (r.progress ?? 0) < (r.targetBase ?? 0) - 0.01;
-      const nearBase = moving && (r.targetBase - r.progress) < 0.24 && r.progress > 0.72;
+      const isWaiting = r.state === 'waiting_drop';
+      const isRetreating = r.state === 'retreating';
+      const isOut = r.state === 'out';
+      const moving = isRetreating
+        ? (r.progress ?? 0) > (r.fromBase ?? 0) + 0.01
+        : isWaiting
+        ? (r.progress ?? 0) < (r.leadBase ?? r.fromBase) - 0.01
+        : !isOut && (r.progress ?? 0) < (r.targetBase ?? 0) - 0.01;
+      const nearBase = r.state === 'sprinting' && moving && (r.targetBase - r.progress) < 0.24 && r.progress > 0.72;
       const stride = moving ? Math.sin(this.time * 18 + (r.fromBase ?? 0) * 2) : 0;
 
       ctx.save();
       ctx.translate(p.x, p.y);
+
+      // 待命觀察腳下虛線警示圈
+      if (isWaiting) {
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.ellipse(0, 4, 12, 5.5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
 
       // 滑壘塵土雲
       if (nearBase || r.sliding) {
@@ -1420,30 +1551,58 @@ export class StadiumRenderer {
         }
       }
 
-      // 跑步雙腳與擺臂
-      if (moving) {
-        ctx.strokeStyle = offTeam.jersey ?? '#f8fafc';
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.moveTo(-2, 0); ctx.lineTo(-4 - stride * 3.5, 6);
-        ctx.moveTo(2, 0); ctx.lineTo(4 + stride * 3.5, 6);
-        ctx.stroke();
+      // 地面陰影
+      ctx.fillStyle = 'rgba(0,0,0,0.38)';
+      ctx.beginPath();
+      ctx.ellipse(0, 5, 7, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
 
+      // 雙腿
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = offTeam.jersey ?? '#f8fafc';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-2.2, -1); ctx.lineTo(-3.4 - stride * 4, 5.5);
+      ctx.moveTo(2.2, -1); ctx.lineTo(3.4 + stride * 4, 5.5);
+      ctx.stroke();
+
+      // 身體球衣
+      ctx.fillStyle = offTeam.accent || '#fde047';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(-5.2, -11, 10.4, 10.2, 3.2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 擺臂
+      if (moving) {
         ctx.strokeStyle = offTeam.primary ?? '#1d4ed8';
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.4;
         ctx.beginPath();
-        ctx.moveTo(-5, -3); ctx.lineTo(-8 + stride * 3, -6);
-        ctx.moveTo(5, -3); ctx.lineTo(8 - stride * 3, -6);
+        ctx.moveTo(-5, -8.5); ctx.lineTo(-8 + stride * 3.4, -4 - stride * 2.2);
+        ctx.moveTo(5, -8.5); ctx.lineTo(8 - stride * 3.4, -4 + stride * 2.2);
         ctx.stroke();
       }
 
-      ctx.fillStyle = offTeam.accent || '#fde047';
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 2;
+      // 打擊頭盔
+      ctx.fillStyle = offTeam.primary ?? '#1d4ed8';
       ctx.beginPath();
-      ctx.arc(0, -3, 7, 0, Math.PI * 2);
+      ctx.arc(0, -14.5, 4.6, 0, Math.PI * 2);
       ctx.fill();
-      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-1.5, -16, 3, 1.8);
+
+      // 跑者頭頂狀態標籤（明確區分待命等落地 vs 落地起跑 vs 接殺回壘）
+      if (r.statusText) {
+        const pillBg = r.state === 'waiting_drop' || r.state === 'watching_fly'
+          ? 'rgba(217, 119, 6, 0.94)'
+          : r.state === 'retreating' || r.state === 'out'
+          ? 'rgba(220, 38, 38, 0.94)'
+          : 'rgba(22, 163, 74, 0.95)';
+        this.drawFieldPill(ctx, 0, -27, r.statusText, pillBg, '#ffffff');
+      }
+
       ctx.restore();
     });
 
@@ -2085,6 +2244,28 @@ export class StadiumRenderer {
       ctx.lineTo(pt.x, pt.y);
     }
     ctx.closePath();
+  }
+
+  drawFieldPill(ctx, cx, cy, text, bgColor, textColor = '#ffffff') {
+    ctx.save();
+    ctx.font = 'bold 10.5px "Noto Sans TC", sans-serif';
+    const textW = ctx.measureText(text).width;
+    const padX = 7;
+    const boxW = textW + padX * 2;
+    const boxH = 18;
+    ctx.fillStyle = bgColor;
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(cx - boxW / 2, cy - boxH / 2, boxW, boxH, 9);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = textColor;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, cx, cy + 0.5);
+    ctx.restore();
   }
 
   interpolateRunnerPos(progress) {

@@ -1311,10 +1311,25 @@ export class BaseballGameEngine {
       }
     }
 
+    const isFlyBall = !hit.isFoul && !hit.isHomeRun && hit.launchDeg > 11 && outcome !== 'derby_miss';
     const chaser = s.fielders[bestFielderIdx];
+    let chaseSpeed = chaser.speed * 1.15;
     if (!hit.isFoul) {
       chaser.targetX = Math.max(-72, Math.min(72, landX));
       chaser.targetY = Math.max(4, Math.min(hit.fenceDist - 2, landY));
+      const interceptDist = Math.hypot(chaser.targetX - chaser.x, chaser.targetY - chaser.y);
+      if (outcome === 'flyout' || outcome === 'groundout' || outcome === 'double_play') {
+        // 確保接殺／封殺時守備員視覺上準時奔跑到位接捕
+        chaseSpeed = Math.max(chaser.speed * 1.18, interceptDist / Math.max(0.22, hangTime - 0.04));
+      } else if (isFlyBall && (outcome === 'single' || outcome === 'double' || outcome === 'triple')) {
+        // 安打落地時讓守備員全力追趕但略差幾步，讓玩家清楚看到「沒接到球落地」
+        const maxReachBeforeDrop = Math.max(0, interceptDist - 4.5);
+        chaseSpeed = Math.min(chaser.speed * 1.05, Math.max(4.5, maxReachBeforeDrop / Math.max(0.35, hangTime)));
+      }
+      chaser.chaseSpeed = chaseSpeed;
+      chaser.facingAngle = Math.atan2(chaser.targetY - chaser.y, chaser.targetX - chaser.x);
+      chaser.action = isFlyBall ? 'chasing_fly' : 'chasing_ground';
+      chaser.catchAnim = 0;
     }
 
     // 評估是否為 R2 爭議接近判決 (base_play 或 hr_foul)
@@ -1452,15 +1467,36 @@ export class BaseballGameEngine {
       }
     }
 
-    // 建立動畫跑壘員
+    // 建立動畫跑壘員（高飛球時壘上跑者須待命確認未被接殺才起跑）
     const runners = [];
     if (!hit.isFoul && outcome !== 'derby_miss') {
       const batterTarget = outcome === 'homerun' ? 4 : Math.max(1, basesAdv);
-      runners.push({ fromBase: 0, progress: 0, targetBase: batterTarget, speed: outcome === 'homerun' ? 0.55 : 0.82, isBatter: true });
+      runners.push({
+        fromBase: 0,
+        progress: 0,
+        targetBase: batterTarget,
+        speed: outcome === 'homerun' ? 0.55 : 0.86,
+        isBatter: true,
+        waitForDrop: isFlyBall,
+        leadBase: 0.92,
+        state: isFlyBall ? 'watching_fly' : 'sprinting',
+        statusText: isFlyBall ? '觀察落點' : ''
+      });
       for (let b = 0; b < 3; b++) {
         if (s.bases[b]) {
-          const target = outcome === 'homerun' ? 4 : Math.min(4, b + 1 + Math.max(0, basesAdv));
-          runners.push({ fromBase: b + 1, progress: b + 1, targetBase: target, speed: 0.78, isBatter: false });
+          const baseNum = b + 1;
+          const target = outcome === 'homerun' ? 4 : Math.min(4, baseNum + Math.max(0, basesAdv));
+          runners.push({
+            fromBase: baseNum,
+            progress: baseNum,
+            targetBase: target,
+            speed: 0.84,
+            isBatter: false,
+            waitForDrop: isFlyBall,
+            leadBase: baseNum + 0.14,
+            state: isFlyBall ? 'waiting_drop' : 'sprinting',
+            statusText: isFlyBall ? '待命・等落地' : ''
+          });
         }
       }
     }
@@ -1469,13 +1505,23 @@ export class BaseballGameEngine {
     s.view = 'field';
     s.phase = 'ball_in_play';
     s.camera = {
-      targetX: hit.isFoul ? 0 : Math.max(-45, Math.min(45, landX * 0.45)),
-      targetY: hit.isFoul ? 45 : Math.max(30, Math.min(92, landY * 0.6 + 18)),
-      zoom: hit.isHomeRun ? 0.94 : 1.12
+      targetX: hit.isFoul ? 0 : Math.max(-52, Math.min(52, (landX + chaser.x) * 0.42)),
+      targetY: hit.isFoul ? 45 : Math.max(28, Math.min(96, (landY + chaser.y) * 0.48 + 8)),
+      zoom: hit.isHomeRun ? 0.94 : isFlyBall ? 1.24 : 1.15
     };
+
+    const extraAfterLanding = hit.isFoul
+      ? 0.4
+      : hit.isHomeRun
+      ? 1.1
+      : isFlyBall && basesAdv > 0
+      ? 1.55
+      : 1.05;
 
     s.battedBall = {
       ...hit,
+      isFlyBall,
+      dropConfirmed: false,
       landX,
       landY,
       x: 0,
@@ -1484,11 +1530,12 @@ export class BaseballGameEngine {
       hangTime,
       peakHeight,
       elapsed: 0,
-      totalDuration: hit.isFoul ? Math.min(1.7, hangTime + 0.4) : hit.isHomeRun ? Math.max(2.9, hangTime + 1.1) : Math.max(2.0, hangTime + 0.9),
+      totalDuration: hit.isFoul ? Math.min(1.7, hangTime + 0.4) : hit.isHomeRun ? Math.max(2.9, hangTime + 1.1) : Math.max(2.2, hangTime + extraAfterLanding),
       outcome,
       basesAdv,
       chaserIdx: bestFielderIdx,
       caughtOrLanded: false,
+      pickupAt: null,
       throwBall: null,
       trail: [],
       closePlay
@@ -1504,8 +1551,13 @@ export class BaseballGameEngine {
       s.tickerText = `💥 ${this.getCurrentBatterName()} 轟出 ${dirText} ${hit.distance} 公尺全壘打！`;
     } else if (hit.isFoul) {
       s.tickerText = '界外球！FOUL BALL';
+    } else if (isFlyBall) {
+      const hasRunners = s.bases.some(Boolean);
+      s.tickerText = hasRunners
+        ? `⚾ 高飛球！${chaser.pos} 追球中 — 壘上跑者待命確認是否接殺...`
+        : `⚾ 深遠飛球！${chaser.pos} 全力追球中...`;
     } else {
-      s.tickerText = `${this.getCurrentBatterName()} 擊出${hit.launchDeg > 14 ? '深遠飛球' : '強勁滾地球'}！`;
+      s.tickerText = `${this.getCurrentBatterName()} 擊出強勁滾地球！${chaser.pos} 趨前攔截！`;
     }
 
     this.notifyHud();
@@ -1516,6 +1568,7 @@ export class BaseballGameEngine {
     const b = s.battedBall;
     if (!b) return;
 
+    const chaser = s.fielders[b.chaserIdx];
     b.elapsed += dt;
     const t = Math.min(1, b.elapsed / b.hangTime);
 
@@ -1530,10 +1583,13 @@ export class BaseballGameEngine {
       b.trail.push({ x: b.x, y: b.y, z: b.z });
       if (b.trail.length > 26) b.trail.shift();
 
+      // 動態鏡頭追蹤球與追球守備員，讓玩家清楚看到守備員跑去接球
+      const focusX = b.isFoul ? 0 : (b.isFlyBall && chaser ? (b.x * 0.52 + chaser.x * 0.48) : b.x * 0.55);
+      const focusY = b.isFoul ? 44 : (b.isFlyBall && chaser ? (b.y * 0.55 + chaser.y * 0.45) : b.y * 0.65 + 16);
       s.camera = {
-        targetX: b.isFoul ? 0 : Math.max(-48, Math.min(48, b.x * 0.5)),
-        targetY: b.isFoul ? 44 : Math.max(28, Math.min(96, b.y * 0.65 + 16)),
-        zoom: b.isHomeRun ? 0.95 : 1.12
+        targetX: Math.max(-54, Math.min(54, focusX)),
+        targetY: Math.max(24, Math.min(100, focusY)),
+        zoom: b.isHomeRun ? 0.95 : b.isFlyBall ? 1.26 : 1.16
       };
     } else if (!b.caughtOrLanded) {
       b.caughtOrLanded = true;
@@ -1543,13 +1599,40 @@ export class BaseballGameEngine {
 
       if (b.outcome === 'flyout') {
         sound.playFielderCatch();
-        s.fielders[b.chaserIdx].hasBall = true;
-        this.showBanner('OUT! 高飛接殺', `${s.fielders[b.chaserIdx].pos} 穩穩接殺出局！`, 'strikeout', 1.4);
+        if (chaser) {
+          chaser.x = b.landX;
+          chaser.y = b.landY;
+          chaser.hasBall = true;
+          chaser.action = 'caught';
+          chaser.catchAnim = 1.0;
+        }
+        // 高飛接殺！壘上等待的跑者必須回壘，打者停步出局
+        s.runners.forEach(r => {
+          if (r.isBatter) {
+            r.state = 'out';
+            r.statusText = '接殺出局';
+          } else {
+            r.state = 'retreating';
+            r.statusText = '接殺！回壘';
+          }
+        });
+        s.camera = {
+          targetX: Math.max(-52, Math.min(52, b.landX * 0.72)),
+          targetY: Math.max(28, Math.min(98, b.landY * 0.8)),
+          zoom: 1.32
+        };
+        s.tickerText = `🧤 ${chaser ? chaser.pos : '野手'} 穩穩接殺出局！壘上跑者返回原壘！`;
+        this.showBanner('OUT! 高飛接殺', `${chaser ? chaser.pos : '野手'} 追球成功接殺出局！`, 'strikeout', 1.4);
       } else if (b.outcome === 'groundout' || b.outcome === 'double_play') {
         sound.playFielderCatch();
         sound.playThrowWhoosh();
-        const f = s.fielders[b.chaserIdx];
+        const f = chaser;
+        f.x = b.landX;
+        f.y = b.landY;
+        f.action = 'throwing';
+        f.catchAnim = 1.0;
         const targetBaseIdx = (b.outcome === 'double_play' || b.closePlay?.focusTarget === '2B') ? 2 : 1;
+        f.facingAngle = Math.atan2(BASE_COORDS[targetBaseIdx].y - f.y, BASE_COORDS[targetBaseIdx].x - f.x);
         b.throwBall = {
           fromX: f.x,
           fromY: f.y,
@@ -1577,11 +1660,48 @@ export class BaseballGameEngine {
           1.4
         );
       } else if (b.outcome === 'single' || b.outcome === 'double' || b.outcome === 'triple') {
+        // 確認球落地未被接殺！釋放全部待命跑者全力起跑！
+        b.dropConfirmed = true;
         sound.playCrowdCheer(0.9, 0.14);
+
+        // 草皮落地彈跳塵土粒子
+        for (let k = 0; k < 8; k++) {
+          const ang = (Math.PI * 2 * k) / 8 + Math.random() * 0.3;
+          s.particles.push({
+            x: b.landX,
+            y: b.landY,
+            vx: Math.cos(ang) * (5 + Math.random() * 5),
+            vy: Math.sin(ang) * (5 + Math.random() * 5),
+            gravity: -4,
+            life: 0.45,
+            maxLife: 0.45,
+            color: '#d9f99d',
+            size: 2.5
+          });
+        }
+
+        const hadWaitingRunners = s.runners.some(r => !r.isBatter && r.waitForDrop);
+        s.runners.forEach(r => {
+          r.state = 'sprinting';
+          r.statusText = b.isFlyBall ? (r.isBatter ? '落地衝刺！' : '落地！起跑！') : '';
+          r.speed = Math.max(r.speed, 1.05);
+        });
+
+        // 守備員繼續追趕落地滾動的球並準備回傳內野
+        if (chaser) {
+          const rad = (b.sprayDeg * Math.PI) / 180;
+          const stopDist = Math.min(b.fenceDist - 2, b.distance + 8);
+          chaser.targetX = Math.max(-74, Math.min(74, Math.sin(rad) * stopDist));
+          chaser.targetY = Math.max(4, Math.min(b.fenceDist - 2, Math.cos(rad) * stopDist));
+          chaser.chaseSpeed = chaser.speed * 1.35;
+          chaser.action = 'chasing_bounce';
+        }
+        b.pickupAt = b.hangTime + 0.52;
+
         if (b.closePlay) {
           sound.playBaseSlide();
           const targetBaseIdx = b.closePlay.focusTarget === '2B' ? 2 : 1;
-          const f = s.fielders[b.chaserIdx];
+          const f = chaser;
           b.throwBall = {
             fromX: f.x,
             fromY: f.y,
@@ -1597,21 +1717,56 @@ export class BaseballGameEngine {
             targetY: BASE_COORDS[targetBaseIdx].y + 8,
             zoom: 1.32
           };
+        } else {
+          // 鏡頭拉開看跑者衝刺與外野回傳
+          s.camera = {
+            targetX: Math.max(-28, Math.min(28, b.landX * 0.25)),
+            targetY: 42,
+            zoom: 1.04
+          };
         }
+
         const titles = { single: 'SINGLE! 一壘安打!', double: 'DOUBLE! 二壘安打!', triple: 'TRIPLE! 三壘安打!' };
-        this.showBanner(titles[b.outcome], `落點空檔・初速 ${b.evKmh} km/h`, 'hit', 1.5);
+        const subMsg = b.isFlyBall && hadWaitingRunners
+          ? `球落地未被接殺・跑者全員起跑！(${b.evKmh} km/h)`
+          : `落點空檔未被接殺・初速 ${b.evKmh} km/h`;
+        s.tickerText = b.isFlyBall
+          ? `🔥 球落地未被接殺！${hadWaitingRunners ? '跑者確認後全力起跑！' : '安全落地形成安打！'}`
+          : s.tickerText;
+        this.showBanner(titles[b.outcome], subMsg, 'hit', 1.5);
       } else if (b.outcome === 'foul') {
         this.showBanner('FOUL BALL', '界外球', 'normal', 1.0);
       } else if (b.outcome === 'derby_miss') {
         this.showBanner(`${b.distance} m`, '差一點點！未能飛越全壘打牆', 'normal', 1.2);
       }
+      this.notifyHud();
     } else if (!b.throwBall && (b.outcome === 'single' || b.outcome === 'double' || b.outcome === 'triple')) {
-      const rollDt = Math.min(0.45, b.elapsed - b.hangTime);
+      const rollDt = Math.min(0.5, b.elapsed - b.hangTime);
       const rad = (b.sprayDeg * Math.PI) / 180;
-      const extra = rollDt * 12;
+      const extra = rollDt * 13;
       b.x = b.landX + Math.sin(rad) * extra;
       b.y = b.landY + Math.cos(rad) * extra;
-      b.z = 0;
+      b.z = Math.abs(Math.sin(rollDt * Math.PI * 5)) * (1 - rollDt * 1.6) * 0.9;
+
+      // 外野手撿起滾地球後回傳內野（2B 或 1B）
+      if (b.pickupAt && b.elapsed >= b.pickupAt && chaser) {
+        const relayBaseIdx = b.outcome === 'single' ? 2 : (b.outcome === 'double' ? 2 : 3);
+        chaser.x = b.x;
+        chaser.y = b.y;
+        chaser.action = 'throwing';
+        chaser.facingAngle = Math.atan2(BASE_COORDS[relayBaseIdx].y - chaser.y, BASE_COORDS[relayBaseIdx].x - chaser.x);
+        sound.playFielderCatch();
+        sound.playThrowWhoosh();
+        b.throwBall = {
+          fromX: chaser.x,
+          fromY: chaser.y,
+          toX: BASE_COORDS[relayBaseIdx].x,
+          toY: BASE_COORDS[relayBaseIdx].y,
+          t: 0,
+          relayToFirst: false,
+          relayed: false
+        };
+      }
     }
 
     if (b.throwBall) {
@@ -1637,23 +1792,54 @@ export class BaseballGameEngine {
       }
     }
 
+    // 更新守備員追球奔跑動作
     s.fielders.forEach((f, idx) => {
+      if (f.catchAnim > 0) {
+        f.catchAnim = Math.max(0, f.catchAnim - dt * 1.8);
+      }
       if (idx === b.chaserIdx && !b.isFoul) {
         const dx = f.targetX - f.x;
         const dy = f.targetY - f.y;
         const d = Math.hypot(dx, dy);
-        if (d > 0.4) {
-          const step = Math.min(d, f.speed * 1.15 * dt);
+        if (d > 0.35 && f.action !== 'caught' && f.action !== 'throwing') {
+          const spd = f.chaseSpeed || (f.speed * 1.15);
+          const step = Math.min(d, spd * dt);
           f.x += (dx / d) * step;
           f.y += (dy / d) * step;
-          f.animPhase += dt * 14;
+          f.facingAngle = Math.atan2(dy, dx);
+          f.animPhase += dt * 16;
         }
       }
     });
 
+    // 更新跑壘員（高飛球落地前待命／接殺回壘／落地確認後全力衝刺）
     s.runners.forEach(r => {
-      if (r.progress < r.targetBase) {
-        r.progress = Math.min(r.targetBase, r.progress + r.speed * dt * 1.45);
+      if (r.state === 'waiting_drop') {
+        // 壘上跑者小幅離壘待命，絕不提前起跑
+        if (r.progress < r.leadBase) {
+          r.progress = Math.min(r.leadBase, r.progress + 0.38 * dt);
+        }
+      } else if (r.state === 'watching_fly') {
+        // 打者衝向一壘但尚未過壘，等待確認落點
+        if (r.progress < r.leadBase) {
+          r.progress = Math.min(r.leadBase, r.progress + r.speed * dt * 1.15);
+        }
+      } else if (r.state === 'retreating') {
+        // 高飛接殺後跑者迅速回壘
+        if (r.progress > r.fromBase) {
+          r.progress = Math.max(r.fromBase, r.progress - 0.95 * dt);
+        }
+      } else if (r.state === 'out') {
+        // 打者被接殺後減速停步
+        if (r.progress < Math.min(0.98, r.leadBase + 0.04)) {
+          r.progress += 0.15 * dt;
+        }
+      } else {
+        // 確認未接殺（或滾地球／全壘打）：全力衝刺至目標壘包
+        const boost = (b.isFlyBall && b.dropConfirmed) ? 1.85 : 1.45;
+        if (r.progress < r.targetBase) {
+          r.progress = Math.min(r.targetBase, r.progress + r.speed * dt * boost);
+        }
       }
     });
 

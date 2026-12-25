@@ -826,3 +826,108 @@ describe('R2 Challenge / TV Replay Review', () => {
     }
   });
 });
+
+describe('Visible Fielder Catch & Hold-Until-Drop Baserunning', () => {
+  it('holds base runners on fly balls until drop confirmation, then sprints on safe hit', () => {
+    const { engine } = createEngine();
+    engine.startMatch({ mode: '3', difficulty: 'pro' });
+    const s = engine.state;
+    s.bases = ['#10 Runner1', '#20 Runner2', null];
+
+    // Hard line-drive gapper into deep left-center gap (far from both LF & CF) that drops safely
+    engine.startBallInPlay({
+      evKmh: 165,
+      launchDeg: 14,
+      sprayDeg: -14,
+      distance: 107,
+      fenceDist: 117,
+      isFoul: false,
+      isHomeRun: false,
+      grade: 'PERFECT',
+      contactQuality: 0.88
+    });
+
+    const b = s.battedBall;
+    assert.equal(b.isFlyBall, true);
+    assert.ok(['single', 'double', 'triple'].includes(b.outcome), `expected safe outfield hit, got ${b.outcome}`);
+
+    // Step halfway through air flight (before ball drops)
+    while (b.elapsed < b.hangTime * 0.75) {
+      engine.update(0.05);
+    }
+    assert.equal(b.caughtOrLanded, false);
+    assert.equal(b.dropConfirmed, false);
+
+    // Base runners MUST be waiting/holding near their original bases (not running ahead!)
+    const baseRunners = s.runners.filter(r => !r.isBatter);
+    assert.equal(baseRunners.length, 2);
+    for (const r of baseRunners) {
+      assert.equal(r.state, 'waiting_drop');
+      assert.ok(r.progress <= r.fromBase + 0.16, `runner left base too early: ${r.progress} vs ${r.fromBase}`);
+    }
+
+    // Step past landing -> ball drops safely, runners burst to sprinting!
+    while (!b.caughtOrLanded) {
+      engine.update(0.05);
+    }
+    assert.equal(b.dropConfirmed, true);
+    for (const r of baseRunners) {
+      assert.equal(r.state, 'sprinting');
+    }
+
+    // Step further to confirm runners actually advance well past their original base
+    for (let i = 0; i < 15 && s.phase === 'ball_in_play'; i++) {
+      engine.update(0.05);
+    }
+    assert.ok(baseRunners[0].progress > baseRunners[0].fromBase + 0.5);
+    engine.quitMatch();
+  });
+
+  it('visually brings fielder to exact catch spot on flyout and retreats holding runners', () => {
+    const { engine } = createEngine();
+    engine.startMatch({ mode: '3', difficulty: 'pro' });
+    const s = engine.state;
+    s.bases = ['#10 Runner1', null, null];
+
+    // Routine fly ball directly toward CF (0, 86)
+    engine.startBallInPlay({
+      evKmh: 145,
+      launchDeg: 34,
+      sprayDeg: 2,
+      distance: 84,
+      fenceDist: 123,
+      isFoul: false,
+      isHomeRun: false,
+      grade: 'GOOD',
+      contactQuality: 0.65
+    });
+
+    const b = s.battedBall;
+    assert.equal(b.isFlyBall, true);
+    assert.equal(b.outcome, 'flyout');
+
+    // Before catch: runner waits
+    while (b.elapsed < b.hangTime * 0.6) {
+      engine.update(0.05);
+    }
+    const baseRunner = s.runners.find(r => !r.isBatter);
+    assert.equal(baseRunner.state, 'waiting_drop');
+
+    // Step until catch
+    while (!b.caughtOrLanded) {
+      engine.update(0.05);
+    }
+    const chaser = s.fielders[b.chaserIdx];
+    assert.equal(chaser.hasBall, true);
+    assert.equal(chaser.action, 'caught');
+    assert.ok(Math.hypot(chaser.x - b.landX, chaser.y - b.landY) < 0.5);
+    assert.equal(baseRunner.state, 'retreating');
+
+    // Step while retreating -> runner returns cleanly to 1B
+    for (let i = 0; i < 10 && s.phase === 'ball_in_play'; i++) {
+      engine.update(0.05);
+    }
+    assert.ok(baseRunner.progress <= baseRunner.fromBase + 0.02);
+    engine.quitMatch();
+  });
+});
